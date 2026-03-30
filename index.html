@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Player</title>
+
+    <!--
+    ============================================================================
+    VIDEO.JS — PRODUCTION HLS & DASH PLAYER
+    ============================================================================
+    A production-ready, embeddable Video.js player for HLS and DASH streams.
+    Drop this file into your converted video folder and serve it.
+
+    FEATURES:
+    - Auto device detection (HLS on Apple, DASH everywhere else)
+    - Adaptive bitrate streaming with manual quality selector
+    - Subtitle tracks from manifest (with HLS fallback parsing)
+    - Seek-bar thumbnail previews (VTT)
+    - Hover preview video (plays before main video starts)
+    - Poster image
+    - DASH-to-HLS automatic fallback
+    - Keyboard shortcuts (Space/K, F, M, arrows, C)
+    - Responsive design
+    - Zero build step, zero dependencies beyond CDN scripts
+
+    FOLDER STRUCTURE (place this file alongside your video files):
+    your-video/
+      index.html         <- this file
+      master.m3u8        <- HLS manifest
+      manifest.mpd       <- DASH manifest
+      240p/              <- resolution folders
+      360p/
+      720p/
+      1080p/
+      subtitles/
+        english.vtt
+        spanish.vtt
+      thumbnails/
+        thumbnails.vtt   <- seek-bar preview sprites
+        thumb_0001.jpg
+      poster/
+        hd_image.jpg     <- poster image
+      preview/
+        preview.mp4      <- hover preview video
+
+    CONFIGURATION:
+    Edit the CONFIG object below to customize paths and behavior.
+
+    LICENSE: MIT
+    SOURCE: https://github.com/AurimarL/videojs-hls-dash-player
+    ============================================================================
+    -->
+
+    <!-- Video.js CSS -->
+    <link href="https://vjs.zencdn.net/8.10.0/video-js.css" rel="stylesheet">
+
+    <!-- VTT Thumbnails Plugin CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/videojs-vtt-thumbnails@0.0.13/dist/videojs-vtt-thumbnails.css" rel="stylesheet">
+
+    <style>
+        /* ===== Reset & Layout ===== */
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #000;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .player-wrapper {
+            width: 100%;
+            max-width: 1280px;
+            position: relative;
+            background: #000;
+        }
+
+        /* Preview video (plays on hover before main video starts) */
+        .preview-video {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            z-index: 5;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            pointer-events: none;
+            background: #000;
+        }
+
+        .preview-video.active { opacity: 1; }
+        .player-wrapper.playing .preview-video { display: none; }
+
+        .video-js {
+            width: 100%;
+            aspect-ratio: 16 / 9;
+        }
+
+        /* Thumbnail preview on seek bar */
+        .vjs-vtt-thumbnail-display {
+            position: absolute !important;
+            pointer-events: none !important;
+            border: 2px solid #fff !important;
+            border-radius: 4px !important;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5) !important;
+            background-size: cover !important;
+            background-position: center !important;
+            width: 160px !important;
+            height: 90px !important;
+            bottom: 50px !important;
+        }
+
+        /* Big play button */
+        .video-js .vjs-big-play-button {
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            margin: 0;
+            border-radius: 50%;
+            width: 72px;
+            height: 72px;
+            line-height: 72px;
+            font-size: 36px;
+            border: none;
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(8px);
+        }
+
+        .video-js:hover .vjs-big-play-button {
+            background: rgba(255, 255, 255, 0.25);
+        }
+
+        /* ===== Quality Selector ===== */
+        .vjs-quality-container {
+            display: flex;
+            align-items: center;
+            position: relative;
+        }
+
+        .vjs-quality-btn {
+            background: transparent;
+            border: none;
+            color: #fff;
+            cursor: pointer;
+            padding: 0 10px;
+            height: 100%;
+            font-size: 11px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+        }
+
+        .vjs-quality-btn:hover { background: rgba(255, 255, 255, 0.1); }
+
+        .quality-label {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 3px 6px;
+            border-radius: 3px;
+            font-size: 10px;
+        }
+
+        .vjs-quality-menu {
+            position: absolute;
+            bottom: 100%;
+            right: 0;
+            background: rgba(28, 28, 28, 0.95);
+            border-radius: 4px;
+            min-width: 100px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            margin-bottom: 5px;
+            display: none;
+        }
+
+        .quality-option {
+            padding: 8px 16px;
+            cursor: pointer;
+            font-size: 13px;
+            color: #fff;
+            white-space: nowrap;
+            transition: background 0.15s;
+        }
+
+        .quality-option:hover { background: rgba(255, 255, 255, 0.1); }
+        .quality-option.selected { background: rgba(115, 133, 159, 0.5); }
+
+        /* ===== Quality Badge ===== */
+        .quality-badge {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.7);
+            color: #10b981;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            z-index: 100;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="player-wrapper" id="player-wrapper">
+        <!-- Preview video (plays on hover before main video starts) -->
+        <video
+            id="preview-video"
+            class="preview-video"
+            muted
+            loop
+            playsinline
+            preload="auto"
+            poster="poster/hd_image.jpg"
+        >
+            <source src="preview/preview.mp4" type="video/mp4">
+        </video>
+
+        <video
+            id="video-player"
+            class="video-js vjs-default-skin vjs-big-play-centered"
+            controls
+            preload="auto"
+            poster="poster/hd_image.jpg"
+        >
+            <p class="vjs-no-js">
+                Please enable JavaScript and use a browser that
+                <a href="https://videojs.com/html5-video-support/" target="_blank">supports HTML5 video</a>.
+            </p>
+        </video>
+        <div id="quality-badge" class="quality-badge">Auto</div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- LIBRARIES                                                          -->
+    <!-- ================================================================== -->
+
+    <!-- Video.js Core -->
+    <script src="https://vjs.zencdn.net/8.10.0/video.min.js"></script>
+
+    <!-- dash.js — Required for DASH playback -->
+    <script src="https://cdn.dashjs.org/latest/dash.all.min.js"></script>
+
+    <!-- videojs-contrib-dash — Bridges dash.js into Video.js -->
+    <script src="https://cdn.jsdelivr.net/npm/videojs-contrib-dash@5.1.1/dist/videojs-dash.min.js"></script>
+
+    <!-- VTT Thumbnails — Seek-bar thumbnail previews from thumbnails.vtt -->
+    <script src="https://cdn.jsdelivr.net/npm/videojs-vtt-thumbnails@0.0.13/dist/videojs-vtt-thumbnails.min.js"></script>
+
+    <!-- ================================================================== -->
+    <!-- PLAYER LOGIC                                                       -->
+    <!-- ================================================================== -->
+    <script>
+    (function () {
+        'use strict';
+
+        // ================================================================
+        // CONFIGURATION — Edit these to match your folder structure
+        // ================================================================
+        var CONFIG = {
+            // Manifest paths (relative to this file)
+            hlsManifest:  'master.m3u8',
+            dashManifest: 'manifest.mpd',
+
+            // Poster image
+            poster: 'poster/hd_image.jpg',
+
+            // Hover preview video (set to null to disable)
+            previewVideo: 'preview/preview.mp4',
+
+            // Seek-bar thumbnail sprites (set to null to disable)
+            thumbnailsVtt: 'thumbnails/thumbnails.vtt',
+
+            // Playback speed options
+            playbackRates: [0.5, 0.75, 1, 1.25, 1.5, 2]
+        };
+
+        // ================================================================
+        // DEVICE DETECTION
+        // ================================================================
+
+        /**
+         * Detect Apple devices that require HLS for native playback.
+         * Safari uses native HLS; Chrome/Firefox/Edge use MSE (DASH preferred).
+         */
+        function isAppleDevice() {
+            var ua = navigator.userAgent;
+            var isIOS = /iPhone|iPad|iPod/.test(ua);
+            var isMacSafari = /Macintosh/.test(ua)
+                && /Safari/.test(ua)
+                && !/Chrome|Chromium|CriOS|Edg|Brave/.test(ua);
+            return isIOS || isMacSafari;
+        }
+
+        /**
+         * Pick the best format for this device.
+         * Apple devices get HLS, everything else gets DASH.
+         */
+        function getBestFormat() {
+            return isAppleDevice() ? 'hls' : 'dash';
+        }
+
+        var MIME = {
+            hls:  'application/x-mpegURL',
+            dash: 'application/dash+xml'
+        };
+
+        // ================================================================
+        // PLAYER INITIALIZATION
+        // ================================================================
+        var player = videojs('video-player', {
+            fluid: false,
+            responsive: true,
+            playbackRates: CONFIG.playbackRates,
+            html5: {
+                vhs: {
+                    overrideNative: !videojs.browser.IS_SAFARI,
+                    smoothQualityChange: true,
+                    bandwidth: 5000000
+                },
+                nativeAudioTracks: false,
+                nativeVideoTracks: false,
+                nativeTextTracks: false
+            }
+        });
+
+        // ================================================================
+        // PREVIEW VIDEO (hover to play before main video starts)
+        // ================================================================
+        var playerWrapper = document.getElementById('player-wrapper');
+        var previewVideo = document.getElementById('preview-video');
+        var hasStartedPlaying = false;
+
+        if (CONFIG.previewVideo && previewVideo && playerWrapper) {
+            playerWrapper.addEventListener('mouseenter', function () {
+                if (!hasStartedPlaying) {
+                    previewVideo.classList.add('active');
+                    previewVideo.play().catch(function () {});
+                }
+            });
+
+            playerWrapper.addEventListener('mouseleave', function () {
+                if (!hasStartedPlaying) {
+                    previewVideo.classList.remove('active');
+                    previewVideo.pause();
+                    previewVideo.currentTime = 0;
+                }
+            });
+        } else if (previewVideo) {
+            // No preview configured — hide the element
+            previewVideo.style.display = 'none';
+        }
+
+        // ================================================================
+        // QUALITY SELECTOR
+        // ================================================================
+        var qualityBadge = document.getElementById('quality-badge');
+        var qualityContainer = null;
+        var qualityMenu = null;
+        var qualityMenuVisible = false;
+
+        var currentFormat = null;
+        var hlsQualityLevels = null;
+        var dashQualities = [];
+
+        function createQualitySelector() {
+            if (qualityContainer) return;
+
+            qualityContainer = document.createElement('div');
+            qualityContainer.className = 'vjs-quality-container vjs-control';
+
+            var btn = document.createElement('button');
+            btn.className = 'vjs-quality-btn';
+            btn.title = 'Quality';
+            btn.innerHTML = '<span class="quality-label">AUTO</span>';
+
+            qualityMenu = document.createElement('div');
+            qualityMenu.className = 'vjs-quality-menu';
+            qualityMenu.innerHTML = '<div class="quality-option selected" data-index="-1">Auto</div>';
+
+            qualityContainer.appendChild(btn);
+            qualityContainer.appendChild(qualityMenu);
+
+            var controlBar = player.controlBar.el();
+            var fsBtn = controlBar.querySelector('.vjs-fullscreen-control');
+            if (fsBtn) {
+                controlBar.insertBefore(qualityContainer, fsBtn);
+            } else {
+                controlBar.appendChild(qualityContainer);
+            }
+
+            btn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                qualityMenuVisible = !qualityMenuVisible;
+                qualityMenu.style.display = qualityMenuVisible ? 'block' : 'none';
+            });
+
+            document.addEventListener('click', function (e) {
+                if (qualityContainer && !qualityContainer.contains(e.target)) {
+                    qualityMenu.style.display = 'none';
+                    qualityMenuVisible = false;
+                }
+            });
+        }
+
+        function renderQualityMenu(levels) {
+            if (!qualityMenu || levels.length === 0) return;
+
+            var html = '<div class="quality-option selected" data-index="-1">Auto</div>';
+            levels.forEach(function (lvl) {
+                html += '<div class="quality-option" data-index="' + lvl.index + '" data-height="' + lvl.height + '">'
+                    + lvl.height + 'p</div>';
+            });
+            qualityMenu.innerHTML = html;
+
+            qualityMenu.querySelectorAll('.quality-option').forEach(function (item) {
+                item.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    var idx = parseInt(this.dataset.index);
+                    var height = this.dataset.height;
+
+                    qualityMenu.querySelectorAll('.quality-option').forEach(function (el) {
+                        el.classList.remove('selected');
+                    });
+                    this.classList.add('selected');
+
+                    if (idx === -1) {
+                        setQualityAuto();
+                        qualityBadge.textContent = 'Auto';
+                        qualityContainer.querySelector('.quality-label').textContent = 'AUTO';
+                    } else {
+                        setQualityFixed(idx);
+                        qualityBadge.textContent = height + 'p';
+                        qualityContainer.querySelector('.quality-label').textContent = height + 'p';
+                    }
+
+                    qualityMenu.style.display = 'none';
+                    qualityMenuVisible = false;
+                });
+            });
+        }
+
+        function setQualityFixed(index) {
+            if (currentFormat === 'dash') {
+                if (!player.dash || !player.dash.mediaPlayer) return;
+                player.dash.mediaPlayer.updateSettings({
+                    streaming: { abr: { autoSwitchBitrate: { video: false } } }
+                });
+                player.dash.mediaPlayer.setQualityFor('video', index);
+            } else {
+                if (!hlsQualityLevels) return;
+                for (var i = 0; i < hlsQualityLevels.length; i++) {
+                    hlsQualityLevels[i].enabled = (i === index);
+                }
+            }
+        }
+
+        function setQualityAuto() {
+            if (currentFormat === 'dash') {
+                if (!player.dash || !player.dash.mediaPlayer) return;
+                player.dash.mediaPlayer.updateSettings({
+                    streaming: { abr: { autoSwitchBitrate: { video: true } } }
+                });
+            } else {
+                if (!hlsQualityLevels) return;
+                for (var i = 0; i < hlsQualityLevels.length; i++) {
+                    hlsQualityLevels[i].enabled = true;
+                }
+            }
+        }
+
+        // ================================================================
+        // LOAD THE STREAM
+        // ================================================================
+        var hasFallenBack = false;
+
+        function loadStream() {
+            currentFormat = getBestFormat();
+            var url = currentFormat === 'hls' ? CONFIG.hlsManifest : CONFIG.dashManifest;
+
+            player.src({ src: url, type: MIME[currentFormat] });
+        }
+
+        // ================================================================
+        // QUALITY LEVEL DETECTION (after metadata loads)
+        // ================================================================
+        player.on('loadedmetadata', function () {
+            createQualitySelector();
+
+            // Initialize VTT Thumbnails
+            if (CONFIG.thumbnailsVtt && player.vttThumbnails) {
+                player.vttThumbnails({
+                    src: CONFIG.thumbnailsVtt,
+                    showTimestamp: true
+                });
+            }
+
+            // Subtitle fallback: parse master.m3u8 if player didn't auto-discover
+            setTimeout(function () {
+                var tracks = player.textTracks();
+                var hasSubs = false;
+                for (var i = 0; i < tracks.length; i++) {
+                    if (tracks[i].kind === 'subtitles' || tracks[i].kind === 'captions') {
+                        hasSubs = true;
+                        break;
+                    }
+                }
+                if (!hasSubs) {
+                    loadSubtitlesFromManifest();
+                }
+            }, 800);
+
+            if (currentFormat === 'dash') {
+                setTimeout(function () {
+                    if (!player.dash || !player.dash.mediaPlayer) return;
+                    var list = player.dash.mediaPlayer.getBitrateInfoListFor('video');
+                    if (!list || list.length === 0) return;
+
+                    dashQualities = list.map(function (info) {
+                        return { index: info.qualityIndex, height: info.height, bitrate: info.bitrate };
+                    }).sort(function (a, b) { return b.height - a.height; });
+
+                    renderQualityMenu(dashQualities);
+                }, 500);
+            } else {
+                hlsQualityLevels = player.qualityLevels();
+
+                var tryRender = function () {
+                    if (!hlsQualityLevels || hlsQualityLevels.length === 0) return;
+                    var levels = [];
+                    for (var i = 0; i < hlsQualityLevels.length; i++) {
+                        levels.push({
+                            index: i,
+                            height: hlsQualityLevels[i].height,
+                            bitrate: hlsQualityLevels[i].bitrate
+                        });
+                    }
+                    levels.sort(function (a, b) { return b.height - a.height; });
+                    renderQualityMenu(levels);
+                };
+
+                hlsQualityLevels.on('addqualitylevel', tryRender);
+                tryRender();
+            }
+        });
+
+        // ================================================================
+        // SUBTITLE FALLBACK — Parse master.m3u8 for subtitle tracks
+        // ================================================================
+        function loadSubtitlesFromManifest() {
+            fetch(CONFIG.hlsManifest)
+                .then(function (r) { return r.text(); })
+                .then(function (text) {
+                    text.split('\n').forEach(function (line) {
+                        line = line.trim();
+                        if (!line.startsWith('#EXT-X-MEDIA:TYPE=SUBTITLES')) return;
+
+                        var nameMatch = line.match(/NAME="([^"]+)"/);
+                        var langMatch = line.match(/LANGUAGE="([^"]+)"/);
+                        var uriMatch  = line.match(/URI="([^"]+)"/);
+                        if (!nameMatch || !uriMatch) return;
+
+                        var vttSrc = uriMatch[1].replace('.m3u8', '.vtt');
+                        player.addRemoteTextTrack({
+                            kind: 'subtitles',
+                            src: vttSrc,
+                            language: langMatch ? langMatch[1] : 'und',
+                            label: nameMatch[1],
+                            default: false
+                        }, false);
+                    });
+                })
+                .catch(function () {});
+        }
+
+        // ================================================================
+        // ERROR HANDLING WITH DASH → HLS FALLBACK
+        // ================================================================
+        player.on('error', function () {
+            var error = player.error();
+            if (!error) return;
+
+            // Auto-fallback: DASH failed → try HLS
+            if (!hasFallenBack && currentFormat === 'dash' && (error.code === 3 || error.code === 4)) {
+                hasFallenBack = true;
+                currentFormat = 'hls';
+                player.src({ src: CONFIG.hlsManifest, type: MIME.hls });
+                return;
+            }
+        });
+
+        player.on('playing', function () {
+            hasStartedPlaying = true;
+            playerWrapper.classList.add('playing');
+            if (previewVideo) {
+                previewVideo.pause();
+                previewVideo.classList.remove('active');
+            }
+        });
+
+        // ================================================================
+        // KEYBOARD SHORTCUTS
+        // ================================================================
+        document.addEventListener('keydown', function (e) {
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+            switch (e.key.toLowerCase()) {
+                case ' ': case 'k':
+                    e.preventDefault();
+                    player.paused() ? player.play() : player.pause();
+                    break;
+                case 'f':
+                    e.preventDefault();
+                    player.isFullscreen() ? player.exitFullscreen() : player.requestFullscreen();
+                    break;
+                case 'm':
+                    e.preventDefault();
+                    player.muted(!player.muted());
+                    break;
+                case 'arrowleft':
+                    e.preventDefault();
+                    player.currentTime(Math.max(0, player.currentTime() - 5));
+                    break;
+                case 'arrowright':
+                    e.preventDefault();
+                    player.currentTime(Math.min(player.duration(), player.currentTime() + 5));
+                    break;
+                case 'arrowup':
+                    e.preventDefault();
+                    player.volume(Math.min(1, player.volume() + 0.1));
+                    break;
+                case 'arrowdown':
+                    e.preventDefault();
+                    player.volume(Math.max(0, player.volume() - 0.1));
+                    break;
+                case 'c':
+                    e.preventDefault();
+                    var tracks = player.textTracks();
+                    for (var i = 0; i < tracks.length; i++) {
+                        if (tracks[i].kind === 'subtitles') {
+                            tracks[i].mode = tracks[i].mode === 'showing' ? 'hidden' : 'showing';
+                            break;
+                        }
+                    }
+                    break;
+            }
+        });
+
+        // ================================================================
+        // START PLAYBACK
+        // ================================================================
+        loadStream();
+
+    })();
+    </script>
+</body>
+</html>
