@@ -45,10 +45,12 @@
         preview.mp4      <- hover preview video
 
     CONFIGURATION:
-    Edit the CONFIG object below to customize paths and behavior.
+    Set CONFIG.baseUrl to point at your video folder. All paths
+    are derived from the standard structure above. Override any
+    individual path if your layout differs (see CONFIG comments).
 
     LICENSE: MIT
-    SOURCE: https://github.com/AurimarL/videojs-hls-dash-player
+    SOURCE: https://github.com/RoncoJhon/videojs-hls-dash-player
     ============================================================================
     -->
 
@@ -214,17 +216,13 @@
             loop
             playsinline
             preload="auto"
-            poster="poster/hd_image.jpg"
-        >
-            <source src="preview/preview.mp4" type="video/mp4">
-        </video>
+        ></video>
 
         <video
             id="video-player"
             class="video-js vjs-default-skin vjs-big-play-centered"
             controls
             preload="auto"
-            poster="poster/hd_image.jpg"
         >
             <p class="vjs-no-js">
                 Please enable JavaScript and use a browser that
@@ -242,7 +240,7 @@
     <script src="https://vjs.zencdn.net/8.10.0/video.min.js"></script>
 
     <!-- dash.js — Required for DASH playback -->
-    <script src="https://cdn.dashjs.org/latest/dash.all.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js"></script>
 
     <!-- videojs-contrib-dash — Bridges dash.js into Video.js -->
     <script src="https://cdn.jsdelivr.net/npm/videojs-contrib-dash@5.1.1/dist/videojs-dash.min.js"></script>
@@ -258,24 +256,38 @@
         'use strict';
 
         // ================================================================
-        // CONFIGURATION — Edit these to match your folder structure
+        // CONFIGURATION
+        // ================================================================
+        // Just set baseUrl to point at your video folder.
+        // All paths are derived from the standard folder structure.
+        //
+        // Use './' when this file lives inside the video folder (default).
+        // Use a full URL when embedding remotely, e.g.:
+        //   baseUrl: 'https://cdn.example.com/videos/my-video/'
+        //
+        // CUSTOM FOLDER STRUCTURE:
+        // If your files don't follow the standard layout, override
+        // individual paths. Set to null to disable a feature.
+        //
+        //   hlsManifest:   'index.m3u8',
+        //   dashManifest:  'stream.mpd',
+        //   poster:        'thumb.jpg',
+        //   previewVideo:  null,
+        //   thumbnailsVtt: null,
         // ================================================================
         var CONFIG = {
-            // Manifest paths (relative to this file)
-            hlsManifest:  'master.m3u8',
-            dashManifest: 'manifest.mpd',
-
-            // Poster image
-            poster: 'poster/hd_image.jpg',
-
-            // Hover preview video (set to null to disable)
-            previewVideo: 'preview/preview.mp4',
-
-            // Seek-bar thumbnail sprites (set to null to disable)
-            thumbnailsVtt: 'thumbnails/thumbnails.vtt',
-
-            // Playback speed options
+            baseUrl: './',
             playbackRates: [0.5, 0.75, 1, 1.25, 1.5, 2]
+        };
+
+        // Derived paths — explicit overrides take priority over baseUrl defaults
+        var base = CONFIG.baseUrl.replace(/\/?$/, '/');
+        var PATHS = {
+            hlsManifest:   CONFIG.hlsManifest   !== undefined ? CONFIG.hlsManifest   : base + 'master.m3u8',
+            dashManifest:  CONFIG.dashManifest  !== undefined ? CONFIG.dashManifest  : base + 'manifest.mpd',
+            poster:        CONFIG.poster        !== undefined ? CONFIG.poster        : base + 'poster/hd_image.jpg',
+            previewVideo:  CONFIG.previewVideo  !== undefined ? CONFIG.previewVideo  : base + 'preview/preview.mp4',
+            thumbnailsVtt: CONFIG.thumbnailsVtt !== undefined ? CONFIG.thumbnailsVtt : base + 'thumbnails/thumbnails.vtt'
         };
 
         // ================================================================
@@ -311,6 +323,13 @@
         // ================================================================
         // PLAYER INITIALIZATION
         // ================================================================
+        // Set poster and preview src from derived paths
+        var videoEl = document.getElementById('video-player');
+        var previewEl = document.getElementById('preview-video');
+        videoEl.setAttribute('poster', PATHS.poster);
+        previewEl.setAttribute('poster', PATHS.poster);
+        previewEl.innerHTML = '<source src="' + PATHS.previewVideo + '" type="video/mp4">';
+
         var player = videojs('video-player', {
             fluid: false,
             responsive: true,
@@ -334,7 +353,7 @@
         var previewVideo = document.getElementById('preview-video');
         var hasStartedPlaying = false;
 
-        if (CONFIG.previewVideo && previewVideo && playerWrapper) {
+        if (PATHS.previewVideo && previewVideo && playerWrapper) {
             playerWrapper.addEventListener('mouseenter', function () {
                 if (!hasStartedPlaying) {
                     previewVideo.classList.add('active');
@@ -479,7 +498,7 @@
 
         function loadStream() {
             currentFormat = getBestFormat();
-            var url = currentFormat === 'hls' ? CONFIG.hlsManifest : CONFIG.dashManifest;
+            var url = currentFormat === 'hls' ? PATHS.hlsManifest : PATHS.dashManifest;
 
             player.src({ src: url, type: MIME[currentFormat] });
         }
@@ -491,9 +510,9 @@
             createQualitySelector();
 
             // Initialize VTT Thumbnails
-            if (CONFIG.thumbnailsVtt && player.vttThumbnails) {
+            if (PATHS.thumbnailsVtt && player.vttThumbnails) {
                 player.vttThumbnails({
-                    src: CONFIG.thumbnailsVtt,
+                    src: PATHS.thumbnailsVtt,
                     showTimestamp: true
                 });
             }
@@ -551,7 +570,7 @@
         // SUBTITLE FALLBACK — Parse master.m3u8 for subtitle tracks
         // ================================================================
         function loadSubtitlesFromManifest() {
-            fetch(CONFIG.hlsManifest)
+            fetch(PATHS.hlsManifest)
                 .then(function (r) { return r.text(); })
                 .then(function (text) {
                     text.split('\n').forEach(function (line) {
@@ -587,7 +606,7 @@
             if (!hasFallenBack && currentFormat === 'dash' && (error.code === 3 || error.code === 4)) {
                 hasFallenBack = true;
                 currentFormat = 'hls';
-                player.src({ src: CONFIG.hlsManifest, type: MIME.hls });
+                player.src({ src: PATHS.hlsManifest, type: MIME.hls });
                 return;
             }
         });

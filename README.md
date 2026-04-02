@@ -1,8 +1,19 @@
 # Video.js HLS & DASH Player
 
-A production-ready, embeddable Video.js player for HLS and DASH adaptive streaming. Single HTML file, zero build step, zero dependencies beyond CDN scripts.
+A production-ready, embeddable Video.js player for HLS and DASH adaptive streaming. Zero build step, zero npm install.
 
-Drop it into your video folder. Serve it. Done.
+**[Live Demo](https://roncojhon.github.io/hls-dash-video-player/)**
+
+**Two ways to use it:**
+
+```html
+<!-- Option A: Web Component (easiest) -->
+<script src="https://cdn.jsdelivr.net/gh/RoncoJhon/videojs-hls-dash-player/player.js"></script>
+<hls-dash-player base-url="https://cdn.example.com/videos/my-video/"></hls-dash-player>
+
+<!-- Option B: Standalone HTML (full control) -->
+<!-- Copy index.html into your video folder and serve it -->
+```
 
 ## Features
 
@@ -63,34 +74,241 @@ Edit the `CONFIG` object at the top of the `<script>` section:
 
 ```js
 var CONFIG = {
-    hlsManifest:  'master.m3u8',       // HLS manifest path
-    dashManifest: 'manifest.mpd',       // DASH manifest path
-    poster:       'poster/hd_image.jpg', // Poster image
-    previewVideo: 'preview/preview.mp4', // Hover preview (null to disable)
-    thumbnailsVtt: 'thumbnails/thumbnails.vtt', // Seek thumbnails (null to disable)
-    playbackRates: [0.5, 0.75, 1, 1.25, 1.5, 2] // Speed options
+    baseUrl: './',
+    playbackRates: [0.5, 0.75, 1, 1.25, 1.5, 2]
+};
+```
+
+That's it. The player derives all paths from `baseUrl` using the standard folder structure:
+
+| Path | Derived as |
+| --- | --- |
+| HLS manifest | `baseUrl/master.m3u8` |
+| DASH manifest | `baseUrl/manifest.mpd` |
+| Poster image | `baseUrl/poster/hd_image.jpg` |
+| Preview video | `baseUrl/preview/preview.mp4` |
+| Thumbnail sprites | `baseUrl/thumbnails/thumbnails.vtt` |
+
+Use `'./'` (default) when `index.html` lives inside the video folder. Use a full URL when hosting remotely.
+
+### Custom folder structure
+
+If your files don't follow the standard layout (e.g., you used FFmpeg, Shaka Packager, or Bento4 with different naming), override individual paths in CONFIG:
+
+```js
+var CONFIG = {
+    baseUrl: './',
+
+    // Override any path that differs from the defaults
+    hlsManifest:   'index.m3u8',       // default: baseUrl/master.m3u8
+    dashManifest:  'stream.mpd',       // default: baseUrl/manifest.mpd
+    poster:        'thumb.jpg',        // default: baseUrl/poster/hd_image.jpg
+    previewVideo:  null,               // set null to disable hover preview
+    thumbnailsVtt: null,               // set null to disable seek thumbnails
+
+    playbackRates: [0.5, 0.75, 1, 1.25, 1.5, 2]
+};
+```
+
+Override paths can be relative (to the HTML file) or absolute URLs. Any path you don't override uses the `baseUrl` default. Setting a path to `null` disables that feature.
+
+**Common examples:**
+
+FFmpeg output with flat structure:
+
+```js
+var CONFIG = {
+    baseUrl: './',
+    hlsManifest:  'playlist.m3u8',
+    dashManifest: 'dash.mpd',
+    poster:       'poster.jpg',
+    previewVideo: null,
+    thumbnailsVtt: null
+};
+```
+
+Shaka Packager output:
+
+```js
+var CONFIG = {
+    baseUrl: './',
+    hlsManifest:  'h264.m3u8',
+    dashManifest: 'h264.mpd',
+    poster:       'poster.jpg',
+    previewVideo: null,
+    thumbnailsVtt: null
+};
+```
+
+Bento4 output:
+
+```js
+var CONFIG = {
+    baseUrl: './output/',
+    dashManifest: 'stream.mpd',
+    poster:       null,
+    previewVideo: null,
+    thumbnailsVtt: null
 };
 ```
 
 ## Embedding in Your Site
 
-To embed the player in an existing page instead of using it standalone:
+There are two ways to embed the player in an existing page. **Choose one:**
 
-1. Copy the `<link>` tags, `<style>` block, and `<script>` tags into your page
-2. Copy the `.player-wrapper` HTML block where you want the player
-3. Adjust `CONFIG` paths to point to your video files (absolute or relative URLs)
+---
 
-Example with a CDN:
+### Option A — Web Component (easiest)
+
+One script, one tag. The component loads all libraries automatically:
+
+```html
+<script src="https://cdn.jsdelivr.net/gh/RoncoJhon/videojs-hls-dash-player/player.js"></script>
+
+<hls-dash-player base-url="https://cdn.example.com/videos/my-video/"></hls-dash-player>
+```
+
+That's it. No other CSS, script, or link tags needed.
+
+#### Attributes
+
+| Attribute | Description | Default |
+| --- | --- | --- |
+| `base-url` | Base URL for the video folder | `'./'` |
+| `hls-manifest` | Override HLS manifest path | `baseUrl/master.m3u8` |
+| `dash-manifest` | Override DASH manifest path | `baseUrl/manifest.mpd` |
+| `poster` | Override poster image path | `baseUrl/poster/hd_image.jpg` |
+| `preview-video` | Override preview video path | `baseUrl/preview/preview.mp4` |
+| `thumbnails-vtt` | Override thumbnails VTT path | `baseUrl/thumbnails/thumbnails.vtt` |
+| `playback-rates` | Comma-separated speed options | `0.5,0.75,1,1.25,1.5,2` |
+| `no-preview` | Disable hover preview video | — |
+| `no-thumbnails` | Disable seek-bar thumbnails | — |
+| `no-poster` | Disable poster image | — |
+| `no-keyboard` | Disable keyboard shortcuts | — |
+
+#### Reactive attributes
+
+Changing any attribute reloads the player automatically:
 
 ```js
-var CONFIG = {
-    hlsManifest:  'https://cdn.example.com/videos/my-video/master.m3u8',
-    dashManifest: 'https://cdn.example.com/videos/my-video/manifest.mpd',
-    poster:       'https://cdn.example.com/videos/my-video/poster/hd_image.jpg',
-    previewVideo: 'https://cdn.example.com/videos/my-video/preview/preview.mp4',
-    thumbnailsVtt: 'https://cdn.example.com/videos/my-video/thumbnails/thumbnails.vtt',
-    playbackRates: [0.5, 0.75, 1, 1.25, 1.5, 2]
-};
+var player = document.querySelector('hls-dash-player');
+
+// Switch to a different video
+player.setAttribute('base-url', '/videos/another-video/');
+
+// Or use the JS API
+player.loadVideo({
+    baseUrl: '/videos/another-video/',
+    noPreview: true
+});
+```
+
+#### Custom folder structure (web component)
+
+```html
+<hls-dash-player
+    base-url="./"
+    hls-manifest="index.m3u8"
+    dash-manifest="stream.mpd"
+    poster="thumb.jpg"
+    no-preview
+    no-thumbnails
+></hls-dash-player>
+```
+
+#### Multiple players on one page
+
+Each `<hls-dash-player>` is an independent instance — no ID conflicts:
+
+```html
+<hls-dash-player base-url="/videos/intro/"></hls-dash-player>
+<hls-dash-player base-url="/videos/tutorial/"></hls-dash-player>
+```
+
+---
+
+### Option B — Manual HTML (full control)
+
+Copy these four pieces from `index.html` into your page. This gives you full control over the CSS, HTML structure, and player logic.
+
+#### Step 1 — CSS (in your `<head>`)
+
+```html
+<!-- Video.js CSS -->
+<link href="https://vjs.zencdn.net/8.10.0/video-js.css" rel="stylesheet">
+
+<!-- VTT Thumbnails Plugin CSS (seek-bar previews) -->
+<link href="https://cdn.jsdelivr.net/npm/videojs-vtt-thumbnails@0.0.13/dist/videojs-vtt-thumbnails.css" rel="stylesheet">
+```
+
+Then copy the entire `<style>` block from `index.html` into your `<head>` (or into your own stylesheet). It contains styles for the player wrapper, quality selector, quality badge, and thumbnail previews.
+
+#### Step 2 — Player HTML (where you want the video)
+
+```html
+<div class="player-wrapper" id="player-wrapper">
+    <!-- Preview video (hover to preview before playing) -->
+    <video id="preview-video" class="preview-video"
+           muted loop playsinline preload="auto"></video>
+
+    <!-- Main player -->
+    <video id="video-player"
+           class="video-js vjs-default-skin vjs-big-play-centered"
+           controls preload="auto">
+        <p class="vjs-no-js">
+            Please enable JavaScript and use a browser that
+            <a href="https://videojs.com/html5-video-support/" target="_blank">supports HTML5 video</a>.
+        </p>
+    </video>
+    <div id="quality-badge" class="quality-badge">Auto</div>
+</div>
+```
+
+#### Step 3 — Scripts (before `</body>`)
+
+```html
+<!-- Video.js Core -->
+<script src="https://vjs.zencdn.net/8.10.0/video.min.js"></script>
+
+<!-- dash.js 4.7.4 — DASH playback engine -->
+<script src="https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js"></script>
+
+<!-- videojs-contrib-dash — Bridges dash.js into Video.js -->
+<script src="https://cdn.jsdelivr.net/npm/videojs-contrib-dash@5.1.1/dist/videojs-dash.min.js"></script>
+
+<!-- VTT Thumbnails — Seek-bar thumbnail previews -->
+<script src="https://cdn.jsdelivr.net/npm/videojs-vtt-thumbnails@0.0.13/dist/videojs-vtt-thumbnails.min.js"></script>
+```
+
+#### Step 4 — CONFIG + Player Logic (after the scripts above)
+
+Copy the entire `<script>` block from `index.html`, then edit the CONFIG at the top:
+
+```html
+<script>
+(function () {
+    'use strict';
+
+    var CONFIG = {
+        baseUrl: 'https://cdn.example.com/videos/my-video/',
+        playbackRates: [0.5, 0.75, 1, 1.25, 1.5, 2]
+    };
+
+    // ... rest of the player logic (copy as-is from index.html) ...
+})();
+</script>
+```
+
+That's all four pieces. The player is fully self-contained — no npm install, no build step.
+
+---
+
+### Content Security Policy (CSP)
+
+Most websites don't use CSP and need no extra configuration. If your site has a strict Content Security Policy, add these domains to your `script-src` and `style-src` directives:
+
+```text
+cdn.jsdelivr.net vjs.zencdn.net cdn.dashjs.org
 ```
 
 ## Keyboard Shortcuts
@@ -106,7 +324,7 @@ var CONFIG = {
 
 ## How It Differs from videojs-hls-dash-demo
 
-This is the **production** player. The [demo](https://github.com/AurimarL/videojs-hls-dash-demo) is for **testing and education**.
+This is the **production** player. The [demo](https://github.com/RoncoJhon/videojs-hls-dash-demo) is for **testing and education**.
 
 | | Demo | This Player |
 |---|---|---|
