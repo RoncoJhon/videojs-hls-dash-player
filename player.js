@@ -154,7 +154,7 @@
         var style = document.createElement('style');
         style.textContent = [
             '.hdp-wrapper {',
-            '    width: 100%; position: relative; background: #000;',
+            '    width: 100%; height: 100%; position: relative; background: #000; min-height: 200px;',
             '}',
             '.hdp-wrapper .preview-video {',
             '    position: absolute; top: 0; left: 0; width: 100%; height: 100%;',
@@ -163,7 +163,7 @@
             '}',
             '.hdp-wrapper .preview-video.active { opacity: 1; }',
             '.hdp-wrapper.playing .preview-video { display: none; }',
-            '.hdp-wrapper .video-js { width: 100%; aspect-ratio: 16 / 9; }',
+            '.hdp-wrapper .video-js { width: 100%; height: 100%; }',
             '.hdp-wrapper .vjs-vtt-thumbnail-display {',
             '    position: absolute !important; pointer-events: none !important;',
             '    border: 2px solid #fff !important; border-radius: 4px !important;',
