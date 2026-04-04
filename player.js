@@ -153,6 +153,9 @@
 
         var style = document.createElement('style');
         style.textContent = [
+            'hls-dash-player {',
+            '    display: block; width: 100%; height: 100%;',
+            '}',
             '.hdp-wrapper {',
             '    width: 100%; height: 100%; position: relative; background: #000; min-height: 200px;',
             '}',
